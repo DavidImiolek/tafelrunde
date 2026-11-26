@@ -4289,7 +4289,8 @@ function renderBeerMap(){
     mapSvg.appendChild(label);
   });
 
-  $("bmCounter").textContent=`${byCountry.size} ${byCountry.size===1?"Land":"Länder"} entdeckt · ${bmData.length} Biere`;
+  const uniqueBeers=new Set(bmData.map(b=>b.beer_name.trim().toLowerCase())).size;
+  $("bmCounter").textContent=`${byCountry.size} ${byCountry.size===1?"Land":"Länder"} entdeckt · ${uniqueBeers} ${uniqueBeers===1?"Bier":"Biere"}`;
 
   // Click handler on countries
   mapSvg.onclick=(e)=>{
@@ -4306,14 +4307,56 @@ function renderBeerMap(){
 function showCountryModal(code,beers){
   const name=BM_COUNTRIES[code]||code;
   $("bmCountryTitle").textContent=`${countryFlag(code)} ${name}`;
-  $("bmCountryBeers").innerHTML=beers.map(b=>`
+  // Group by beer_name (case-insensitive)
+  const grouped=new Map();
+  for(const b of beers){
+    const key=b.beer_name.trim().toLowerCase();
+    if(!grouped.has(key)) grouped.set(key,{name:b.beer_name,country_code:b.country_code,country_name:b.country_name,photo_url:b.photo_url,created_at:b.created_at,creator:b.player,ratings:[]});
+    grouped.get(key).ratings.push({player:b.player,rating:b.rating});
+  }
+  $("bmCountryBeers").innerHTML=[...grouped.values()].map(g=>{
+    const avg=g.ratings.reduce((s,r)=>s+r.rating,0)/g.ratings.length;
+    const avgRound=Math.round(avg);
+    const myRating=g.ratings.find(r=>r.player===me);
+    const raterList=g.ratings.map(r=>`${esc(r.player)}: ${"⭐".repeat(r.rating)}`).join(", ");
+    return `
     <div class="bm-beer-card">
-      <div class="bm-beer-name">🍺 ${esc(b.beer_name)}</div>
-      <div class="bm-beer-rating">${"⭐".repeat(b.rating)}${"☆".repeat(5-b.rating)}</div>
-      <div class="bm-beer-player">von ${esc(b.player)} · ${new Date(b.created_at).toLocaleDateString("de-DE")}</div>
-      ${b.photo_url?`<img src="${esc(b.photo_url)}" loading="lazy" onclick="document.getElementById('bmFullImgSrc').src=this.src;document.getElementById('bmFullImg').classList.add('show')">`:""}
-    </div>
-  `).join("");
+      <div class="bm-beer-name">🍺 ${esc(g.name)}</div>
+      <div class="bm-beer-rating">${"⭐".repeat(avgRound)}${"☆".repeat(5-avgRound)} <span style="color:var(--muted);font-size:.8rem">(${avg.toFixed(1)} · ${g.ratings.length} ${g.ratings.length===1?"Bewertung":"Bewertungen"})</span></div>
+      <div class="bm-beer-raters" style="color:var(--muted);font-size:.75rem;margin:2px 0">${raterList}</div>
+      <div class="bm-beer-player">eingetragen von ${esc(g.creator)} · ${new Date(g.created_at).toLocaleDateString("de-DE")}</div>
+      ${g.photo_url?`<img src="${esc(g.photo_url)}" loading="lazy" onclick="document.getElementById('bmFullImgSrc').src=this.src;document.getElementById('bmFullImg').classList.add('show')">`:""}
+      ${!myRating?`
+      <div class="bm-rate-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Deine Bewertung:</div>
+        <div class="bm-stars bm-rate-stars" data-beer="${esc(g.name)}" data-code="${esc(g.country_code)}" data-country="${esc(g.country_name)}">
+          <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+        </div>
+      </div>`:""}
+    </div>`;
+  }).join("");
+  // Attach click handlers for community rating stars
+  $("bmCountryBeers").querySelectorAll(".bm-rate-stars").forEach(starRow=>{
+    starRow.addEventListener("click",async(e)=>{
+      const s=e.target.closest("[data-v]");
+      if(!s) return;
+      const val=Number(s.dataset.v);
+      const beerName=starRow.dataset.beer;
+      const countryCode=starRow.dataset.code;
+      const countryName=starRow.dataset.country;
+      // Visual feedback
+      starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
+      starRow.style.pointerEvents="none";
+      await supa.from("beer_map").insert({
+        room, player:me,
+        country_code:countryCode, country_name:countryName,
+        beer_name:beerName,
+        rating:val,
+        photo_url:null
+      });
+      loadBeerMap();
+    });
+  });
   $("bmCountryOverlay").classList.add("show");
 }
 
@@ -4411,6 +4454,15 @@ $("bmSubmit").addEventListener("click",async()=>{
   if(!supa||!room||!me) return;
   $("bmSubmit").disabled=true;
   $("bmSubmit").textContent="Wird gespeichert…";
+  // Duplikat-Check: Biername darf nur einmal pro Raum existieren
+  const beerNameVal=$("bmBeerName").value.trim();
+  const duplicate=bmData.find(b=>b.beer_name.trim().toLowerCase()===beerNameVal.toLowerCase());
+  if(duplicate){
+    alert(`„${duplicate.beer_name}" wurde bereits von ${duplicate.player} eingetragen! Du kannst es im Länder-Detail bewerten.`);
+    $("bmSubmit").textContent="Eintragen";
+    $("bmSubmit").disabled=false;
+    return;
+  }
   let photoUrl=null;
   // Upload photo if present
   const file=$("bmPhotoInput").files[0];
