@@ -4397,18 +4397,7 @@ function applyMapTransform(){
   const inner=$("mapInner");
   if(inner) inner.style.transform=`translate(${bmPanX}px,${bmPanY}px) scale(${bmScale})`;
 }
-function clampPan(){
-  const mw=$("mapWrap");
-  if(!mw) return;
-  const rect=mw.getBoundingClientRect();
-  const inner=$("mapInner");
-  if(!inner) return;
-  const iw=inner.scrollWidth*bmScale, ih=inner.scrollHeight*bmScale;
-  if(iw<=rect.width) bmPanX=0;
-  else { const maxX=(iw-rect.width)/2; bmPanX=Math.max(-maxX,Math.min(maxX,bmPanX)); }
-  if(ih<=rect.height) bmPanY=0;
-  else { const maxY=(ih-rect.height)/2; bmPanY=Math.max(-maxY,Math.min(maxY,bmPanY)); }
-}
+function clampPan(){/* free pan */}
 $("mapZoomIn").addEventListener("click",()=>{ bmScale=Math.min(bmScale*1.4,12); clampPan(); applyMapTransform(); });
 $("mapZoomOut").addEventListener("click",()=>{ bmScale=Math.max(bmScale/1.4,0.8); clampPan(); applyMapTransform(); });
 $("mapReset").addEventListener("click",()=>{ bmScale=1; bmPanX=0; bmPanY=0; applyMapTransform(); });
