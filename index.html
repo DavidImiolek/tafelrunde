@@ -114,7 +114,7 @@
   .photolightbox .iconbtn{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px}
   .drop:active{background:var(--amber-deep)}
   .drop.hidden{display:none}
-  .dropmenu{position:absolute;bottom:calc(100% + 14px);right:0;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow);min-width:284px;z-index:16}
+  .dropmenu{position:absolute;bottom:calc(100% + 14px);right:0;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow);min-width:284px;z-index:16;max-height:60vh;overflow-y:auto}
   .dropmenu::after{content:"";position:absolute;bottom:-8px;right:28px;width:15px;height:15px;background:var(--surface-2);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
   .droprow{display:flex;align-items:center;gap:10px;padding:6px}
   .dr-ico{font-size:20px;flex:none}
@@ -163,7 +163,7 @@
   .panelbar{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px}
   .panelbar .pantitle{font-family:"Oswald";font-weight:700;font-size:24px;text-transform:uppercase;letter-spacing:.04em}
   .panelbody{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
-  #menuList, #statsView{display:flex;flex-direction:column;flex:1;min-height:0}
+  #menuList, #statsView{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto}
   .menulist{display:flex;flex-direction:column;gap:10px;margin-top:8px}
   .menuitem{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;color:var(--foam);font-size:16px;font-weight:600}
   .menuitem.ghost{background:transparent;color:var(--muted);font-weight:500;justify-content:center}
