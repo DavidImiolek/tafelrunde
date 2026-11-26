@@ -484,7 +484,12 @@
   .bm-close{width:100%;padding:10px;border:none;background:transparent;color:#888;font-size:.85rem;cursor:pointer;margin-top:6px}
   .bm-beer-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
   .bm-beer-card .bm-beer-name{font-weight:700;color:var(--foam);font-size:1rem}
-  .bm-beer-card .bm-beer-rating{color:#fbbf24;font-size:.95rem;margin:2px 0}
+  .bm-beer-card .bm-beer-rating{font-size:.95rem;margin:2px 0;display:flex;align-items:center;gap:0;flex-wrap:wrap}
+  .bm-star{font-size:1.1rem;line-height:1}
+  .bm-star.full{color:#fbbf24}
+  .bm-star.empty{color:#555}
+  .bm-star.half{position:relative;color:#555;display:inline-block}
+  .bm-star.half::before{content:"★";position:absolute;left:0;top:0;color:#fbbf24;overflow:hidden;width:var(--fill,50%)}
   .bm-beer-card .bm-beer-player{color:var(--muted);font-size:.8rem}
   .bm-beer-card img{width:100%;max-height:200px;object-fit:cover;border-radius:8px;margin-top:8px;cursor:pointer}
   .bm-fullimg-overlay{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:10000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -4316,13 +4321,13 @@ function showCountryModal(code,beers){
   }
   $("bmCountryBeers").innerHTML=[...grouped.values()].map(g=>{
     const avg=g.ratings.reduce((s,r)=>s+r.rating,0)/g.ratings.length;
-    const avgRound=Math.round(avg);
     const myRating=g.ratings.find(r=>r.player===me);
     const raterList=g.ratings.map(r=>`${esc(r.player)}: ${"⭐".repeat(r.rating)}`).join(", ");
+    const starsHtml=(()=>{let h="";for(let i=1;i<=5;i++){if(avg>=i)h+='<span class="bm-star full">★</span>';else if(avg>=i-0.75)h+=`<span class="bm-star half" style="--fill:${((avg-i+1)*100).toFixed(0)}%">★</span>`;else h+='<span class="bm-star empty">★</span>';}return h;})();
     return `
     <div class="bm-beer-card">
       <div class="bm-beer-name">🍺 ${esc(g.name)}</div>
-      <div class="bm-beer-rating">${"⭐".repeat(avgRound)}${"☆".repeat(5-avgRound)} <span style="color:var(--muted);font-size:.8rem">(${avg.toFixed(1)} · ${g.ratings.length} ${g.ratings.length===1?"Bewertung":"Bewertungen"})</span></div>
+      <div class="bm-beer-rating">${starsHtml} <span style="color:var(--muted);font-size:.8rem">(${avg.toFixed(1)} · ${g.ratings.length} ${g.ratings.length===1?"Bewertung":"Bewertungen"})</span></div>
       <div class="bm-beer-raters" style="color:var(--muted);font-size:.75rem;margin:2px 0">${raterList}</div>
       <div class="bm-beer-player">eingetragen von ${esc(g.creator)} · ${new Date(g.created_at).toLocaleDateString("de-DE")}</div>
       ${g.photo_url?`<img src="${esc(g.photo_url)}" loading="lazy" onclick="document.getElementById('bmFullImgSrc').src=this.src;document.getElementById('bmFullImg').classList.add('show')">`:""}
