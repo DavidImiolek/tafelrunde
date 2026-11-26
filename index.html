@@ -4316,7 +4316,8 @@ function showCountryModal(code,beers){
   const grouped=new Map();
   for(const b of beers){
     const key=b.beer_name.trim().toLowerCase();
-    if(!grouped.has(key)) grouped.set(key,{name:b.beer_name,country_code:b.country_code,country_name:b.country_name,photo_url:b.photo_url,created_at:b.created_at,creator:b.player,ratings:[]});
+    if(!grouped.has(key)) grouped.set(key,{name:b.beer_name,country_code:b.country_code,country_name:b.country_name,photo_url:null,created_at:b.created_at,creator:b.player,ratings:[]});
+    if(b.photo_url && !grouped.get(key).photo_url) grouped.get(key).photo_url=b.photo_url;
     grouped.get(key).ratings.push({id:b.id,player:b.player,rating:b.rating});
   }
   $("bmCountryBeers").innerHTML=[...grouped.values()].map(g=>{
