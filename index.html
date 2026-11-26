@@ -4392,36 +4392,79 @@ function showCountryModal(code,beers){
   $("bmCountryOverlay").classList.add("show");
 }
 
-// ── Zoom / Pan ──
+// ── Zoom / Pan (iOS-style) ──
 function applyMapTransform(){
   const inner=$("mapInner");
   if(inner) inner.style.transform=`translate(${bmPanX}px,${bmPanY}px) scale(${bmScale})`;
 }
-$("mapZoomIn").addEventListener("click",()=>{ bmScale=Math.min(bmScale*1.4,12); applyMapTransform(); });
-$("mapZoomOut").addEventListener("click",()=>{ bmScale=Math.max(bmScale/1.4,0.8); applyMapTransform(); });
+function clampPan(){
+  const mw=$("mapWrap");
+  if(!mw) return;
+  const rect=mw.getBoundingClientRect();
+  const inner=$("mapInner");
+  if(!inner) return;
+  const iw=inner.scrollWidth*bmScale, ih=inner.scrollHeight*bmScale;
+  if(iw<=rect.width) bmPanX=0;
+  else { const maxX=(iw-rect.width)/2; bmPanX=Math.max(-maxX,Math.min(maxX,bmPanX)); }
+  if(ih<=rect.height) bmPanY=0;
+  else { const maxY=(ih-rect.height)/2; bmPanY=Math.max(-maxY,Math.min(maxY,bmPanY)); }
+}
+$("mapZoomIn").addEventListener("click",()=>{ bmScale=Math.min(bmScale*1.4,12); clampPan(); applyMapTransform(); });
+$("mapZoomOut").addEventListener("click",()=>{ bmScale=Math.max(bmScale/1.4,0.8); clampPan(); applyMapTransform(); });
 $("mapReset").addEventListener("click",()=>{ bmScale=1; bmPanX=0; bmPanY=0; applyMapTransform(); });
 
 // Touch/mouse pan+pinch
 const mw=$("mapWrap");
-mw.addEventListener("pointerdown",(e)=>{ bmPointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(bmPointers.size===2) bmPinchDist=getPinchDist(); mw.setPointerCapture(e.pointerId); });
+function pinchCenter(){ const pts=[...bmPointers.values()]; return {x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2}; }
+function getPinchDist(){ const pts=[...bmPointers.values()]; if(pts.length<2)return 0; return Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); }
+
+mw.addEventListener("pointerdown",(e)=>{
+  bmPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(bmPointers.size===2){ bmPinchDist=getPinchDist(); bmPinchScale=bmScale; }
+  mw.setPointerCapture(e.pointerId);
+});
 mw.addEventListener("pointermove",(e)=>{
   if(!bmPointers.has(e.pointerId)) return;
   const prev=bmPointers.get(e.pointerId);
-  if(bmPointers.size===1&&bmScale>1){
+  if(bmPointers.size===1){
     bmPanX+=e.clientX-prev.x; bmPanY+=e.clientY-prev.y;
-    applyMapTransform();
+    clampPan(); applyMapTransform();
   } else if(bmPointers.size===2){
+    const oldCenter=pinchCenter();
     bmPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const newCenter=pinchCenter();
+    // Pan follows finger midpoint
+    bmPanX+=newCenter.x-oldCenter.x; bmPanY+=newCenter.y-oldCenter.y;
+    // Scale toward pinch center
     const nd=getPinchDist();
-    if(bmPinchDist>0){ bmScale=Math.max(0.8,Math.min(12,bmPinchScale*(nd/bmPinchDist))); applyMapTransform(); }
+    if(bmPinchDist>0){
+      const newScale=Math.max(0.8,Math.min(12,bmPinchScale*(nd/bmPinchDist)));
+      const ratio=newScale/bmScale;
+      const rect=mw.getBoundingClientRect();
+      const cx=newCenter.x-rect.left, cy=newCenter.y-rect.top;
+      bmPanX=cx-(cx-bmPanX)*ratio;
+      bmPanY=cy-(cy-bmPanY)*ratio;
+      bmScale=newScale;
+    }
+    clampPan(); applyMapTransform();
     return;
   }
   bmPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
 });
 mw.addEventListener("pointerup",(e)=>{ bmPointers.delete(e.pointerId); if(bmPointers.size<2) bmPinchScale=bmScale; });
 mw.addEventListener("pointercancel",(e)=>{ bmPointers.delete(e.pointerId); if(bmPointers.size<2) bmPinchScale=bmScale; });
-mw.addEventListener("wheel",(e)=>{ e.preventDefault(); bmScale=Math.max(0.8,Math.min(12,bmScale*(e.deltaY<0?1.15:0.87))); applyMapTransform(); },{passive:false});
-function getPinchDist(){ const pts=[...bmPointers.values()]; if(pts.length<2)return 0; return Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); }
+mw.addEventListener("wheel",(e)=>{
+  e.preventDefault();
+  const factor=e.deltaY<0?1.15:0.87;
+  const newScale=Math.max(0.8,Math.min(12,bmScale*factor));
+  const ratio=newScale/bmScale;
+  const rect=mw.getBoundingClientRect();
+  const cx=e.clientX-rect.left, cy=e.clientY-rect.top;
+  bmPanX=cx-(cx-bmPanX)*ratio;
+  bmPanY=cy-(cy-bmPanY)*ratio;
+  bmScale=newScale;
+  clampPan(); applyMapTransform();
+},{passive:false});
 
 // ── Bier eintragen Modal ──
 let bmSelectedCode="", bmSelectedName="", bmRating=0;
