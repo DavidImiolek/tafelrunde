@@ -3718,6 +3718,17 @@ async function notifyBeer(){
   }catch{}   // Benachrichtigung ist Beiwerk – Zählen darf daran nie scheitern
 }
 
+async function notifyRating(category, itemName, rating){
+  if(!room || !me) return;
+  try{
+    await fetch(`${SUPABASE_URL}/functions/v1/send-rating-push`, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "Authorization":`Bearer ${SUPABASE_ANON_KEY}`, "apikey":SUPABASE_ANON_KEY },
+      body: JSON.stringify({ room, player: me, category, item_name: itemName, rating })
+    });
+  }catch{}
+}
+
 /* ── Reaktionen auf Bier-Notifications ── */
 async function sendReaction(roomId, originalPlayer, reaction){
   if(!me) return;
@@ -4401,6 +4412,7 @@ function showCountryModal(code,beers){
         beer_name:starRow.dataset.beer,
         rating:val, photo_url:null
       });
+      notifyRating("bier",starRow.dataset.beer,val);
       loadBeerMap();
     });
   });
@@ -4584,6 +4596,7 @@ $("bmSubmit").addEventListener("click",async()=>{
   });
   $("bmSubmit").textContent="Eintragen";
   $("bmAddOverlay").classList.remove("show");
+  notifyRating("bier",$("bmBeerName").value.trim(),bmRating);
   loadBeerMap();
 });
 
@@ -4653,6 +4666,7 @@ function renderPlaces(){
       starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
       starRow.style.pointerEvents="none";
       await supa.from("place_ratings").insert({room,player:me,place_name:starRow.dataset.place,place_address:starRow.dataset.address||null,place_id:starRow.dataset.placeid||null,rating:val,photo_url:null});
+      notifyRating("ort",starRow.dataset.place,val);
       loadPlaces();
     });
   });
@@ -4778,6 +4792,7 @@ $("plSubmit").addEventListener("click",async()=>{
   });
   $("plSubmit").textContent="Eintragen";
   $("plAddOverlay").classList.remove("show");
+  notifyRating("ort",placeName,plRating);
   loadPlaces();
 });
 
@@ -4846,6 +4861,7 @@ function renderPersons(){
       starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
       starRow.style.pointerEvents="none";
       await supa.from("person_ratings").insert({room,player:me,person_name:starRow.dataset.person,rating:val,photo_url:null});
+      notifyRating("person",starRow.dataset.person,val);
       loadPersons();
     });
   });
@@ -4923,6 +4939,7 @@ $("prSubmit").addEventListener("click",async()=>{
   });
   $("prSubmit").textContent="Eintragen";
   $("prAddOverlay").classList.remove("show");
+  notifyRating("person",personName,prRating);
   loadPersons();
 });
 
