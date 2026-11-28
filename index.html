@@ -4679,9 +4679,15 @@ function renderPlaces(){
 
 // ── Ort eintragen Modal ──
 let plRating=0;
+let plSelectedData=null; // {name, address, osm_id}
+let plSearchTimer=null;
+
 $("plAddBtn").addEventListener("click",()=>{
-  plRating=0;
+  plRating=0; plSelectedData=null;
   $("plPlaceName").value=""; $("plPlaceAddress").value="";
+  $("plPlaceResults").innerHTML=""; $("plPlaceResults").style.display="none";
+  $("plSelectedPlace").style.display="none";
+  $("plPlaceName").style.display="";
   $("plPhotoInput").value=""; $("plPhotoPreview").style.display="none";
   $("plStars").querySelectorAll("span").forEach(s=>s.classList.remove("active"));
   $("plSubmit").disabled=true;
@@ -4689,6 +4695,48 @@ $("plAddBtn").addEventListener("click",()=>{
 });
 $("plAddClose").addEventListener("click",()=>$("plAddOverlay").classList.remove("show"));
 $("plAddOverlay").addEventListener("click",(e)=>{ if(e.target===e.currentTarget) e.currentTarget.classList.remove("show"); });
+
+// Nominatim autocomplete
+$("plPlaceName").addEventListener("input",()=>{
+  clearTimeout(plSearchTimer);
+  plSelectedData=null; checkPlReady();
+  const q=$("plPlaceName").value.trim();
+  if(q.length<3){ $("plPlaceResults").innerHTML=""; $("plPlaceResults").style.display="none"; return; }
+  plSearchTimer=setTimeout(async()=>{
+    try{
+      const res=await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=5&addressdetails=1&accept-language=de`);
+      const data=await res.json();
+      const box=$("plPlaceResults");
+      if(!data.length){ box.innerHTML=`<div style="padding:10px;color:var(--muted);font-size:.82rem">Keine Ergebnisse</div>`; box.style.display="block"; return; }
+      box.innerHTML=data.map((p,i)=>`<div class="bm-country-item" data-idx="${i}" style="cursor:pointer;padding:8px 10px;border-bottom:1px solid var(--line)">
+        <div style="font-weight:600;font-size:.85rem">${p.display_name.split(",")[0]}</div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:2px">${p.display_name}</div>
+      </div>`).join("");
+      box.style.display="block";
+      box.querySelectorAll("[data-idx]").forEach(el=>{
+        el.addEventListener("click",()=>{
+          const p=data[Number(el.dataset.idx)];
+          plSelectedData={name:p.display_name.split(",")[0].trim(), address:p.display_name, osm_id:String(p.osm_id)};
+          $("plPlaceAddress").value=p.display_name;
+          $("plSelectedName").textContent=plSelectedData.name;
+          $("plSelectedAddr").textContent=p.display_name;
+          $("plSelectedPlace").style.display="block";
+          $("plPlaceName").style.display="none";
+          box.innerHTML=""; box.style.display="none";
+          checkPlReady();
+        });
+      });
+    }catch(e){ console.error("Nominatim error",e); }
+  },400);
+});
+
+$("plClearPlace").addEventListener("click",()=>{
+  plSelectedData=null;
+  $("plPlaceName").value=""; $("plPlaceName").style.display="";
+  $("plSelectedPlace").style.display="none";
+  $("plPlaceName").focus();
+  checkPlReady();
+});
 
 $("plStars").addEventListener("click",(e)=>{
   const s=e.target.closest("[data-v]"); if(!s) return;
@@ -4703,14 +4751,13 @@ $("plPhotoInput").addEventListener("change",(e)=>{
   else { $("plPhotoPreview").style.display="none"; }
 });
 
-function checkPlReady(){ $("plSubmit").disabled=!($("plPlaceName").value.trim() && plRating>0); }
-$("plPlaceName").addEventListener("input",checkPlReady);
+function checkPlReady(){ $("plSubmit").disabled=!(plSelectedData && plRating>0); }
 
 $("plSubmit").addEventListener("click",async()=>{
-  if(!supa||!room||!me) return;
+  if(!supa||!room||!me||!plSelectedData) return;
   $("plSubmit").disabled=true;
   $("plSubmit").textContent="Wird gespeichert…";
-  const placeName=$("plPlaceName").value.trim();
+  const placeName=plSelectedData.name;
   const duplicate=plData.find(p=>p.place_name.trim().toLowerCase()===placeName.toLowerCase());
   if(duplicate){
     alert(`„${duplicate.place_name}" wurde bereits von ${duplicate.player} eingetragen! Du kannst es in der Liste bewerten.`);
@@ -4726,8 +4773,8 @@ $("plSubmit").addEventListener("click",async()=>{
   }
   await supa.from("place_ratings").insert({
     room, player:me, place_name:placeName,
-    place_address:$("plPlaceAddress").value.trim()||null,
-    place_id:null, rating:plRating, photo_url:photoUrl
+    place_address:plSelectedData.address||null,
+    place_id:plSelectedData.osm_id||null, rating:plRating, photo_url:photoUrl
   });
   $("plSubmit").textContent="Eintragen";
   $("plAddOverlay").classList.remove("show");
@@ -4960,10 +5007,17 @@ if("serviceWorker" in navigator){
 <div class="bm-modal-overlay" id="plAddOverlay">
   <div class="bm-modal">
     <h3>📍 Ort eintragen</h3>
-    <label>Ortsname</label>
-    <input type="text" id="plPlaceName" placeholder="z.B. Biergarten am See, Pizzeria Luigi…">
-    <label>Adresse / Beschreibung (optional)</label>
-    <input type="text" id="plPlaceAddress" placeholder="z.B. Musterstraße 12, München">
+    <label>Ort suchen</label>
+    <div class="bm-country-search">
+      <input type="text" id="plPlaceName" placeholder="Restaurant, Bar, Stadt suchen…" autocomplete="off">
+      <div class="bm-country-results" id="plPlaceResults"></div>
+    </div>
+    <input type="hidden" id="plPlaceAddress">
+    <div id="plSelectedPlace" style="display:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;font-size:.85rem;color:var(--foam)">
+      <div id="plSelectedName" style="font-weight:700"></div>
+      <div id="plSelectedAddr" style="color:var(--muted);font-size:.78rem;margin-top:2px"></div>
+      <button type="button" id="plClearPlace" style="background:none;border:none;color:var(--danger);font-size:.78rem;cursor:pointer;margin-top:4px;padding:0">✕ Ändern</button>
+    </div>
     <label>Bewertung</label>
     <div class="bm-stars" id="plStars">
       <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
