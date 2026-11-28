@@ -618,6 +618,8 @@
       <button class="menuitem" id="openEvents"><span>📅 Events</span><span class="chev">›</span></button>
       <button class="menuitem" id="openGames"><span>🎲 Trinkspiele</span><span class="chev">›</span></button>
       <button class="menuitem" id="openGrill"><span>🔥 Grillcounter</span><span class="chev">›</span></button>
+      <button class="menuitem" id="openPlaces"><span>📍 Orte bewerten</span><span class="chev">›</span></button>
+      <button class="menuitem" id="openPersons"><span>👤 Personen bewerten</span><span class="chev">›</span></button>
       <button class="menuitem" id="openPhotos"><span>📸 Fotobeweise</span><span class="chev">›</span></button>
       <button class="menuitem" id="openPolls"><span>🗳️ Umfragen</span><span class="chev">›</span></button>
       <button class="menuitem" id="openFix"><span>🛠 Korrektur (Tag bearbeiten)</span><span class="chev">›</span></button>
@@ -1056,6 +1058,34 @@
       </div>
     </div>
     <button id="bmAddBtn">＋ Bier eintragen</button>
+  </div>
+
+  <!-- Orte bewerten -->
+  <div id="placesView" class="hidden">
+    <header class="panelbar">
+      <button class="iconbtn" id="plBack" aria-label="Zurück zum Menü">
+        <svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>Menü
+      </button>
+      <div class="pantitle display">📍 Orte bewerten</div>
+      <div style="width:44px"></div>
+    </header>
+    <p class="bm-counter" id="plCounter">0 Orte bewertet</p>
+    <div id="plList" style="padding:0 10px 10px"></div>
+    <button id="plAddBtn" style="position:sticky;bottom:0;width:100%;padding:14px;border:none;border-radius:14px;background:var(--amber);color:#000;font-size:1rem;font-weight:700;cursor:pointer;margin-top:8px">＋ Ort eintragen</button>
+  </div>
+
+  <!-- Personen bewerten -->
+  <div id="personsView" class="hidden">
+    <header class="panelbar">
+      <button class="iconbtn" id="prBack" aria-label="Zurück zum Menü">
+        <svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>Menü
+      </button>
+      <div class="pantitle display">👤 Personen bewerten</div>
+      <div style="width:44px"></div>
+    </header>
+    <p class="bm-counter" id="prCounter">0 Personen bewertet</p>
+    <div id="prList" style="padding:0 10px 10px"></div>
+    <button id="prAddBtn" style="position:sticky;bottom:0;width:100%;padding:14px;border:none;border-radius:14px;background:var(--amber);color:#000;font-size:1rem;font-weight:700;cursor:pointer;margin-top:8px">＋ Person eintragen</button>
   </div>
 
   <!-- Auswertungen -->
@@ -3405,7 +3435,7 @@ async function setRaceVehicle(planId,vehicleId){
   if(error) toast("Fahrzeug nicht gespeichert");
 }
 
-const ALL_SUBVIEWS=["menuList","statsView","fixView","eventsView","gamesView","gamesRaceView","grillView","pollsView","sayLessView","fingerView","wweView","photoView","weighView","beerMapView"];
+const ALL_SUBVIEWS=["menuList","statsView","fixView","eventsView","gamesView","gamesRaceView","grillView","pollsView","sayLessView","fingerView","wweView","photoView","weighView","beerMapView","placesView","personsView"];
 function hideAllSubviews(){ for(const id of ALL_SUBVIEWS) $(id).classList.add("hidden"); }
 function showMenuList(){ hideAllSubviews(); $("menuList").classList.remove("hidden"); }
 function showGamesMenu(){ hideAllSubviews(); $("gamesView").classList.remove("hidden"); }
@@ -3422,6 +3452,8 @@ function openPhotos(){ renderPhotoGallery(); hideAllSubviews(); $("photoView").c
 function openFix(){ fixOffset=0; renderFix(); hideAllSubviews(); $("fixView").classList.remove("hidden"); }
 function openPolls(){ renderPolls(); $("pollForm").classList.add("hidden"); hideAllSubviews(); $("pollsView").classList.remove("hidden"); }
 function openBeerMap(){ hideAllSubviews(); $("beerMapView").classList.remove("hidden"); loadBeerMap(); }
+function openPlaces(){ hideAllSubviews(); $("placesView").classList.remove("hidden"); loadPlaces(); }
+function openPersons(){ hideAllSubviews(); $("personsView").classList.remove("hidden"); loadPersons(); }
 function closeMenu(){ $("menuPanel").classList.add("hidden"); }
 
 async function shareRoom(){
@@ -3908,6 +3940,10 @@ $("menuClose").addEventListener("click", closeMenu);
 $("statsClose").addEventListener("click", closeMenu);
 $("openBeerMap").addEventListener("click", openBeerMap);
 $("bmBack").addEventListener("click", showMenuList);
+$("openPlaces").addEventListener("click", openPlaces);
+$("plBack").addEventListener("click", showMenuList);
+$("openPersons").addEventListener("click", openPersons);
+$("prBack").addEventListener("click", showMenuList);
 $("openStats").addEventListener("click", openStats);
 $("openMine").addEventListener("click", ()=>{ closeMenu(); openPerson(me); });
 $("openEvents").addEventListener("click", openEvents);
@@ -4551,6 +4587,298 @@ $("bmSubmit").addEventListener("click",async()=>{
   loadBeerMap();
 });
 
+/* ══════════════════════════════════════════════════════════════
+   ORTE BEWERTEN
+   ══════════════════════════════════════════════════════════════ */
+let plData=[];
+let plSub=null;
+
+async function loadPlaces(){
+  if(!supa||!room) return;
+  const {data}=await supa.from("place_ratings").select("*").eq("room",room).order("created_at",{ascending:false}).limit(5000);
+  plData=data||[];
+  renderPlaces();
+  if(plSub) plSub.unsubscribe();
+  plSub=supa.channel("places-"+room)
+    .on("postgres_changes",{event:"*",schema:"public",table:"place_ratings",filter:`room=eq.${room}`},()=>{ loadPlaces(); })
+    .subscribe();
+}
+
+function renderPlaces(){
+  const grouped=new Map();
+  for(const p of plData){
+    const key=p.place_name.trim().toLowerCase();
+    if(!grouped.has(key)) grouped.set(key,{name:p.place_name,address:p.place_address||"",place_id:p.place_id||"",photo_url:null,created_at:p.created_at,creator:p.player,ratings:[]});
+    if(p.photo_url&&!grouped.get(key).photo_url) grouped.get(key).photo_url=p.photo_url;
+    grouped.get(key).ratings.push({id:p.id,player:p.player,rating:p.rating});
+  }
+  const uniquePlaces=grouped.size;
+  $("plCounter").textContent=`${uniquePlaces} ${uniquePlaces===1?"Ort":"Orte"} bewertet`;
+  $("plList").innerHTML=[...grouped.values()].map(g=>{
+    const avg=g.ratings.reduce((s,r)=>s+r.rating,0)/g.ratings.length;
+    const myRating=g.ratings.find(r=>r.player===me);
+    const raterList=g.ratings.map(r=>`${esc(r.player)}: ${"⭐".repeat(r.rating)}`).join(", ");
+    const starsHtml=(()=>{let h='<span class="bm-avg-stars">';for(let i=1;i<=5;i++){const fill=Math.max(0,Math.min(1,avg-i+1));h+=`<span class="bm-star${fill>=1?" full":fill<=0?" empty":""}" style="--fill:${(fill*100).toFixed(0)}%"></span>`;}h+='</span>';return h;})();
+    return `
+    <div class="bm-beer-card">
+      <div class="bm-beer-name">📍 ${esc(g.name)}</div>
+      ${g.address?`<div style="color:var(--muted);font-size:.78rem;margin:2px 0">${esc(g.address)}</div>`:""}
+      <div class="bm-beer-rating">${starsHtml} <span style="color:var(--muted);font-size:.8rem">(${avg.toFixed(1)} · ${g.ratings.length} ${g.ratings.length===1?"Bewertung":"Bewertungen"})</span></div>
+      <div class="bm-beer-raters" style="color:var(--muted);font-size:.75rem;margin:2px 0">${raterList}</div>
+      <div class="bm-beer-player">eingetragen von ${esc(g.creator)} · ${new Date(g.created_at).toLocaleDateString("de-DE")}</div>
+      ${g.photo_url?`<img src="${esc(g.photo_url)}" loading="lazy" onclick="document.getElementById('bmFullImgSrc').src=this.src;document.getElementById('bmFullImg').classList.add('show')">`:""}
+      ${myRating?`
+      <div class="bm-rate-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Deine Bewertung: ${"⭐".repeat(myRating.rating)}</div>
+        <div class="bm-stars bm-rate-stars bm-edit-stars pl-edit-stars" data-place="${esc(g.name)}" data-id="${myRating.id}">
+          ${[1,2,3,4,5].map(v=>`<span data-v="${v}" class="${v<=myRating.rating?"active":""}">★</span>`).join("")}
+        </div>
+        ${myRating.player!==g.creator?`<button class="pl-remove-rating" data-id="${myRating.id}" style="background:none;border:none;color:var(--danger);font-size:.78rem;cursor:pointer;margin-top:4px;padding:2px 0">Bewertung entfernen</button>`:""}
+      </div>
+      `:!myRating?`
+      <div class="bm-rate-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Deine Bewertung:</div>
+        <div class="bm-stars bm-rate-stars pl-new-stars" data-place="${esc(g.name)}" data-address="${esc(g.address)}" data-placeid="${esc(g.place_id||"")}">
+          <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+        </div>
+      </div>`:""}
+    </div>`;
+  }).join("")||'<p style="text-align:center;color:var(--muted);padding:30px 0">Noch keine Orte eingetragen.</p>';
+
+  // Community rating handlers
+  $("plList").querySelectorAll(".pl-new-stars").forEach(starRow=>{
+    starRow.addEventListener("click",async(e)=>{
+      const s=e.target.closest("[data-v]"); if(!s) return;
+      const val=Number(s.dataset.v);
+      starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
+      starRow.style.pointerEvents="none";
+      await supa.from("place_ratings").insert({room,player:me,place_name:starRow.dataset.place,place_address:starRow.dataset.address||null,place_id:starRow.dataset.placeid||null,rating:val,photo_url:null});
+      loadPlaces();
+    });
+  });
+  // Edit rating handlers
+  $("plList").querySelectorAll(".pl-edit-stars").forEach(starRow=>{
+    starRow.addEventListener("click",async(e)=>{
+      const s=e.target.closest("[data-v]"); if(!s) return;
+      const val=Number(s.dataset.v);
+      starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
+      starRow.style.pointerEvents="none";
+      await supa.from("place_ratings").update({rating:val}).eq("id",starRow.dataset.id);
+      loadPlaces();
+    });
+  });
+  // Remove rating handlers
+  $("plList").querySelectorAll(".pl-remove-rating").forEach(btn=>{
+    btn.addEventListener("click",async()=>{
+      btn.disabled=true;
+      await supa.from("place_ratings").delete().eq("id",btn.dataset.id);
+      loadPlaces();
+    });
+  });
+}
+
+// ── Ort eintragen Modal ──
+let plRating=0;
+$("plAddBtn").addEventListener("click",()=>{
+  plRating=0;
+  $("plPlaceName").value=""; $("plPlaceAddress").value="";
+  $("plPhotoInput").value=""; $("plPhotoPreview").style.display="none";
+  $("plStars").querySelectorAll("span").forEach(s=>s.classList.remove("active"));
+  $("plSubmit").disabled=true;
+  $("plAddOverlay").classList.add("show");
+});
+$("plAddClose").addEventListener("click",()=>$("plAddOverlay").classList.remove("show"));
+$("plAddOverlay").addEventListener("click",(e)=>{ if(e.target===e.currentTarget) e.currentTarget.classList.remove("show"); });
+
+$("plStars").addEventListener("click",(e)=>{
+  const s=e.target.closest("[data-v]"); if(!s) return;
+  plRating=Number(s.dataset.v);
+  $("plStars").querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=plRating));
+  checkPlReady();
+});
+
+$("plPhotoInput").addEventListener("change",(e)=>{
+  const f=e.target.files[0];
+  if(f){ const r=new FileReader(); r.onload=(ev)=>{ $("plPhotoPreview").src=ev.target.result; $("plPhotoPreview").style.display="block"; }; r.readAsDataURL(f); }
+  else { $("plPhotoPreview").style.display="none"; }
+});
+
+function checkPlReady(){ $("plSubmit").disabled=!($("plPlaceName").value.trim() && plRating>0); }
+$("plPlaceName").addEventListener("input",checkPlReady);
+
+$("plSubmit").addEventListener("click",async()=>{
+  if(!supa||!room||!me) return;
+  $("plSubmit").disabled=true;
+  $("plSubmit").textContent="Wird gespeichert…";
+  const placeName=$("plPlaceName").value.trim();
+  const duplicate=plData.find(p=>p.place_name.trim().toLowerCase()===placeName.toLowerCase());
+  if(duplicate){
+    alert(`„${duplicate.place_name}" wurde bereits von ${duplicate.player} eingetragen! Du kannst es in der Liste bewerten.`);
+    $("plSubmit").textContent="Eintragen"; $("plSubmit").disabled=false; return;
+  }
+  let photoUrl=null;
+  const file=$("plPhotoInput").files[0];
+  if(file){
+    const ext=file.name.split(".").pop()||"jpg";
+    const path=`${room}/places_${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const {error}=await supa.storage.from("beer-photos").upload(path,file,{contentType:file.type,upsert:false});
+    if(!error){ const {data:urlData}=supa.storage.from("beer-photos").getPublicUrl(path); photoUrl=urlData?.publicUrl||null; }
+  }
+  await supa.from("place_ratings").insert({
+    room, player:me, place_name:placeName,
+    place_address:$("plPlaceAddress").value.trim()||null,
+    place_id:null, rating:plRating, photo_url:photoUrl
+  });
+  $("plSubmit").textContent="Eintragen";
+  $("plAddOverlay").classList.remove("show");
+  loadPlaces();
+});
+
+/* ══════════════════════════════════════════════════════════════
+   PERSONEN BEWERTEN
+   ══════════════════════════════════════════════════════════════ */
+let prData=[];
+let prSub=null;
+
+async function loadPersons(){
+  if(!supa||!room) return;
+  const {data}=await supa.from("person_ratings").select("*").eq("room",room).order("created_at",{ascending:false}).limit(5000);
+  prData=data||[];
+  renderPersons();
+  if(prSub) prSub.unsubscribe();
+  prSub=supa.channel("persons-"+room)
+    .on("postgres_changes",{event:"*",schema:"public",table:"person_ratings",filter:`room=eq.${room}`},()=>{ loadPersons(); })
+    .subscribe();
+}
+
+function renderPersons(){
+  const grouped=new Map();
+  for(const p of prData){
+    const key=p.person_name.trim().toLowerCase();
+    if(!grouped.has(key)) grouped.set(key,{name:p.person_name,photo_url:null,created_at:p.created_at,creator:p.player,ratings:[]});
+    if(p.photo_url&&!grouped.get(key).photo_url) grouped.get(key).photo_url=p.photo_url;
+    grouped.get(key).ratings.push({id:p.id,player:p.player,rating:p.rating});
+  }
+  const uniquePersons=grouped.size;
+  $("prCounter").textContent=`${uniquePersons} ${uniquePersons===1?"Person":"Personen"} bewertet`;
+  $("prList").innerHTML=[...grouped.values()].map(g=>{
+    const avg=g.ratings.reduce((s,r)=>s+r.rating,0)/g.ratings.length;
+    const myRating=g.ratings.find(r=>r.player===me);
+    const raterList=g.ratings.map(r=>`${esc(r.player)}: ${"⭐".repeat(r.rating)}`).join(", ");
+    const starsHtml=(()=>{let h='<span class="bm-avg-stars">';for(let i=1;i<=5;i++){const fill=Math.max(0,Math.min(1,avg-i+1));h+=`<span class="bm-star${fill>=1?" full":fill<=0?" empty":""}" style="--fill:${(fill*100).toFixed(0)}%"></span>`;}h+='</span>';return h;})();
+    return `
+    <div class="bm-beer-card">
+      <div class="bm-beer-name">👤 ${esc(g.name)}</div>
+      <div class="bm-beer-rating">${starsHtml} <span style="color:var(--muted);font-size:.8rem">(${avg.toFixed(1)} · ${g.ratings.length} ${g.ratings.length===1?"Bewertung":"Bewertungen"})</span></div>
+      <div class="bm-beer-raters" style="color:var(--muted);font-size:.75rem;margin:2px 0">${raterList}</div>
+      <div class="bm-beer-player">eingetragen von ${esc(g.creator)} · ${new Date(g.created_at).toLocaleDateString("de-DE")}</div>
+      ${g.photo_url?`<img src="${esc(g.photo_url)}" loading="lazy" onclick="document.getElementById('bmFullImgSrc').src=this.src;document.getElementById('bmFullImg').classList.add('show')">`:""}
+      ${myRating?`
+      <div class="bm-rate-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Deine Bewertung: ${"⭐".repeat(myRating.rating)}</div>
+        <div class="bm-stars bm-rate-stars bm-edit-stars pr-edit-stars" data-person="${esc(g.name)}" data-id="${myRating.id}">
+          ${[1,2,3,4,5].map(v=>`<span data-v="${v}" class="${v<=myRating.rating?"active":""}">★</span>`).join("")}
+        </div>
+        ${myRating.player!==g.creator?`<button class="pr-remove-rating" data-id="${myRating.id}" style="background:none;border:none;color:var(--danger);font-size:.78rem;cursor:pointer;margin-top:4px;padding:2px 0">Bewertung entfernen</button>`:""}
+      </div>
+      `:!myRating?`
+      <div class="bm-rate-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Deine Bewertung:</div>
+        <div class="bm-stars bm-rate-stars pr-new-stars" data-person="${esc(g.name)}">
+          <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+        </div>
+      </div>`:""}
+    </div>`;
+  }).join("")||'<p style="text-align:center;color:var(--muted);padding:30px 0">Noch keine Personen eingetragen.</p>';
+
+  // Community rating handlers
+  $("prList").querySelectorAll(".pr-new-stars").forEach(starRow=>{
+    starRow.addEventListener("click",async(e)=>{
+      const s=e.target.closest("[data-v]"); if(!s) return;
+      const val=Number(s.dataset.v);
+      starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
+      starRow.style.pointerEvents="none";
+      await supa.from("person_ratings").insert({room,player:me,person_name:starRow.dataset.person,rating:val,photo_url:null});
+      loadPersons();
+    });
+  });
+  // Edit rating handlers
+  $("prList").querySelectorAll(".pr-edit-stars").forEach(starRow=>{
+    starRow.addEventListener("click",async(e)=>{
+      const s=e.target.closest("[data-v]"); if(!s) return;
+      const val=Number(s.dataset.v);
+      starRow.querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=val));
+      starRow.style.pointerEvents="none";
+      await supa.from("person_ratings").update({rating:val}).eq("id",starRow.dataset.id);
+      loadPersons();
+    });
+  });
+  // Remove rating handlers
+  $("prList").querySelectorAll(".pr-remove-rating").forEach(btn=>{
+    btn.addEventListener("click",async()=>{
+      btn.disabled=true;
+      await supa.from("person_ratings").delete().eq("id",btn.dataset.id);
+      loadPersons();
+    });
+  });
+}
+
+// ── Person eintragen Modal ──
+let prRating=0;
+$("prAddBtn").addEventListener("click",()=>{
+  prRating=0;
+  $("prPersonName").value="";
+  $("prPhotoInput").value=""; $("prPhotoPreview").style.display="none";
+  $("prStars").querySelectorAll("span").forEach(s=>s.classList.remove("active"));
+  $("prSubmit").disabled=true;
+  $("prAddOverlay").classList.add("show");
+});
+$("prAddClose").addEventListener("click",()=>$("prAddOverlay").classList.remove("show"));
+$("prAddOverlay").addEventListener("click",(e)=>{ if(e.target===e.currentTarget) e.currentTarget.classList.remove("show"); });
+
+$("prStars").addEventListener("click",(e)=>{
+  const s=e.target.closest("[data-v]"); if(!s) return;
+  prRating=Number(s.dataset.v);
+  $("prStars").querySelectorAll("span").forEach(el=>el.classList.toggle("active",Number(el.dataset.v)<=prRating));
+  checkPrReady();
+});
+
+$("prPhotoInput").addEventListener("change",(e)=>{
+  const f=e.target.files[0];
+  if(f){ const r=new FileReader(); r.onload=(ev)=>{ $("prPhotoPreview").src=ev.target.result; $("prPhotoPreview").style.display="block"; }; r.readAsDataURL(f); }
+  else { $("prPhotoPreview").style.display="none"; }
+});
+
+function checkPrReady(){ $("prSubmit").disabled=!($("prPersonName").value.trim() && prRating>0); }
+$("prPersonName").addEventListener("input",checkPrReady);
+
+$("prSubmit").addEventListener("click",async()=>{
+  if(!supa||!room||!me) return;
+  $("prSubmit").disabled=true;
+  $("prSubmit").textContent="Wird gespeichert…";
+  const personName=$("prPersonName").value.trim();
+  const duplicate=prData.find(p=>p.person_name.trim().toLowerCase()===personName.toLowerCase());
+  if(duplicate){
+    alert(`„${duplicate.person_name}" wurde bereits von ${duplicate.player} eingetragen! Du kannst die Person in der Liste bewerten.`);
+    $("prSubmit").textContent="Eintragen"; $("prSubmit").disabled=false; return;
+  }
+  let photoUrl=null;
+  const file=$("prPhotoInput").files[0];
+  if(file){
+    const ext=file.name.split(".").pop()||"jpg";
+    const path=`${room}/persons_${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const {error}=await supa.storage.from("beer-photos").upload(path,file,{contentType:file.type,upsert:false});
+    if(!error){ const {data:urlData}=supa.storage.from("beer-photos").getPublicUrl(path); photoUrl=urlData?.publicUrl||null; }
+  }
+  await supa.from("person_ratings").insert({
+    room, player:me, person_name:personName,
+    rating:prRating, photo_url:photoUrl
+  });
+  $("prSubmit").textContent="Eintragen";
+  $("prAddOverlay").classList.remove("show");
+  loadPersons();
+});
+
 /* ---------- Autostart, falls schon mal beigetreten ---------- */
 (function boot(){
   renderModeBar(); renderDropMenu();
@@ -4626,6 +4954,44 @@ if("serviceWorker" in navigator){
 <!-- Bierlandkarte: Vollbild-Foto -->
 <div class="bm-fullimg-overlay" id="bmFullImg">
   <img src="" id="bmFullImgSrc">
+</div>
+
+<!-- Orte: Ort eintragen -->
+<div class="bm-modal-overlay" id="plAddOverlay">
+  <div class="bm-modal">
+    <h3>📍 Ort eintragen</h3>
+    <label>Ortsname</label>
+    <input type="text" id="plPlaceName" placeholder="z.B. Biergarten am See, Pizzeria Luigi…">
+    <label>Adresse / Beschreibung (optional)</label>
+    <input type="text" id="plPlaceAddress" placeholder="z.B. Musterstraße 12, München">
+    <label>Bewertung</label>
+    <div class="bm-stars" id="plStars">
+      <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+    </div>
+    <label>Foto (optional)</label>
+    <input type="file" id="plPhotoInput" accept="image/*" style="color:var(--muted);font-size:14px">
+    <img class="bm-photo-preview" id="plPhotoPreview">
+    <button class="bm-submit" id="plSubmit" disabled>Eintragen</button>
+    <button class="bm-close" id="plAddClose">Abbrechen</button>
+  </div>
+</div>
+
+<!-- Personen: Person eintragen -->
+<div class="bm-modal-overlay" id="prAddOverlay">
+  <div class="bm-modal">
+    <h3>👤 Person eintragen</h3>
+    <label>Name</label>
+    <input type="text" id="prPersonName" placeholder="z.B. Max Mustermann">
+    <label>Bewertung</label>
+    <div class="bm-stars" id="prStars">
+      <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+    </div>
+    <label>Foto (optional)</label>
+    <input type="file" id="prPhotoInput" accept="image/*" style="color:var(--muted);font-size:14px">
+    <img class="bm-photo-preview" id="prPhotoPreview">
+    <button class="bm-submit" id="prSubmit" disabled>Eintragen</button>
+    <button class="bm-close" id="prAddClose">Abbrechen</button>
+  </div>
 </div>
 
 <!-- Reaktions-Popup -->
